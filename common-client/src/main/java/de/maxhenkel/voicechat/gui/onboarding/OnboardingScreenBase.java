@@ -91,7 +91,7 @@ public abstract class OnboardingScreenBase extends ListScreenBase {
     }
 
     protected void renderTitle(ITextComponent titleComponent) {
-        int titleWidth = fontRenderer.getStringWidth(titleComponent.getUnformattedComponentText());
+        int titleWidth = fontRenderer.getStringWidth(titleComponent.getFormattedText());
         fontRenderer.drawStringWithShadow(titleComponent.getFormattedText(), width / 2 - titleWidth / 2, guiTop, TEXT_COLOR);
     }
 

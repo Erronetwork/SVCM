@@ -23,6 +23,8 @@ public abstract class DeviceOnboardingScreen extends OnboardingScreenBase {
         super.initGui();
 
         deviceList = createAudioDeviceList(width, contentHeight - fontRenderer.FONT_HEIGHT - BUTTON_HEIGHT - PADDING * 2, guiTop + fontRenderer.FONT_HEIGHT + PADDING);
+        // Keep the list in the same column as the text and buttons
+        deviceList.setHorizontalBounds(guiLeft, contentWidth);
         setList(deviceList);
 
         addBackOrCancelButton(0);

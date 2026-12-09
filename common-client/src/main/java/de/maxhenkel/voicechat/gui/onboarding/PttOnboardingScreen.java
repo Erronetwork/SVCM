@@ -51,7 +51,7 @@ public class PttOnboardingScreen extends OnboardingScreenBase {
         super.drawScreen(mouseX, mouseY, partialTicks);
         renderTitle(TITLE);
         renderMultilineText(DESCRIPTION);
-        fontRenderer.drawStringWithShadow(BUTTON_DESCRIPTION.getFormattedText(), width / 2 - fontRenderer.getStringWidth(BUTTON_DESCRIPTION.getUnformattedComponentText()) / 2, keybindButtonPos - fontRenderer.FONT_HEIGHT - PADDING, TEXT_COLOR);
+        fontRenderer.drawStringWithShadow(BUTTON_DESCRIPTION.getFormattedText(), width / 2 - fontRenderer.getStringWidth(BUTTON_DESCRIPTION.getFormattedText()) / 2, keybindButtonPos - fontRenderer.FONT_HEIGHT - PADDING, TEXT_COLOR);
     }
 
     @Override
