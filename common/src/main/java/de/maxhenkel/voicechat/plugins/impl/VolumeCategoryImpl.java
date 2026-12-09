@@ -1,0 +1,252 @@
+package de.maxhenkel.voicechat.plugins.impl;
+
+import de.maxhenkel.voicechat.api.VolumeCategory;
+import net.minecraft.network.PacketBuffer;
+import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.StringTextComponent;
+import net.minecraft.util.text.TranslationTextComponent;
+
+import javax.annotation.Nullable;
+import java.util.Arrays;
+import java.util.regex.Pattern;
+
+public class VolumeCategoryImpl implements VolumeCategory {
+
+    public static final Pattern ID_REGEX = Pattern.compile("^[a-z_]{1,16}$");
+
+    private final String id;
+    private final String name;
+    @Nullable
+    private final String nameTranslationKey;
+    @Nullable
+    private final String description;
+    @Nullable
+    private final String descriptionTranslationKey;
+    @Nullable
+    private final int[][] icon;
+    @Nullable
+    private final String parent;
+
+    public VolumeCategoryImpl(String id, String name, @Nullable String nameTranslationKey, @Nullable String description, @Nullable String descriptionTranslationKey, @Nullable int[][] icon, @Nullable String parent) {
+        if (!ID_REGEX.matcher(id).matches()) {
+            throw new IllegalStateException("Volume category ID can only contain a-z and _ with a maximum amount of 16 characters");
+        }
+        if (parent != null && !ID_REGEX.matcher(parent).matches()) {
+            throw new IllegalStateException("Parent volume category can only contain a-z and _ with a maximum amount of 16 characters");
+        }
+        this.id = id;
+        this.name = name;
+        this.nameTranslationKey = nameTranslationKey;
+        this.description = description;
+        this.descriptionTranslationKey = descriptionTranslationKey;
+        this.icon = icon;
+        this.parent = parent;
+    }
+
+    @Override
+    public String getId() {
+        return id;
+    }
+
+    @Override
+    public String getName() {
+        return name;
+    }
+
+    @Override
+    @Nullable
+    public String getNameTranslationKey() {
+        return nameTranslationKey;
+    }
+
+    public ITextComponent getDisplayName() {
+        return nameTranslationKey != null ? new TranslationTextComponent(nameTranslationKey) : new StringTextComponent(name);
+    }
+
+    public String getSearchName() {
+        return name;
+    }
+
+    @Nullable
+    @Override
+    public String getDescription() {
+        return description;
+    }
+
+    public ITextComponent getDisplayDescription() {
+        if (descriptionTranslationKey != null) {
+            return new TranslationTextComponent(descriptionTranslationKey);
+        }
+        return description != null ? new StringTextComponent(description) : new StringTextComponent("");
+    }
+
+    @Override
+    @Nullable
+    public String getDescriptionTranslationKey() {
+        return descriptionTranslationKey;
+    }
+
+    @Nullable
+    @Override
+    public int[][] getIcon() {
+        return icon;
+    }
+
+    @Override
+    public @Nullable String getParent() {
+        return parent;
+    }
+
+    public static VolumeCategoryImpl fromBytes(PacketBuffer buf) {
+        String id = buf.readString(16);
+        String name = buf.readString(16);
+        String nameTranslationKey = readOptionalString(buf, 256);
+        String description = readOptionalString(buf, 256);
+        String descriptionTranslationKey = readOptionalString(buf, 256);
+        int[][] icon = null;
+        if (buf.readBoolean()) {
+            icon = new int[16][16];
+            for (int x = 0; x < icon.length; x++) {
+                for (int y = 0; y < icon.length; y++) {
+                    icon[x][y] = buf.readInt();
+                }
+            }
+        }
+        String parent = readOptionalString(buf, 16);
+        return new VolumeCategoryImpl(id, name, nameTranslationKey, description, descriptionTranslationKey, icon, parent);
+    }
+
+    @Nullable
+    private static String readOptionalString(PacketBuffer buf, int maxLength) {
+        if (buf.readBoolean()) {
+            return buf.readString(maxLength);
+        }
+        return null;
+    }
+
+    public void toBytes(PacketBuffer buf) {
+        buf.writeString(id);
+        buf.writeString(name);
+        writeOptionalString(buf, nameTranslationKey, 256);
+        writeOptionalString(buf, description, 256);
+        writeOptionalString(buf, descriptionTranslationKey, 256);
+        buf.writeBoolean(icon != null);
+        if (icon != null) {
+            for (int x = 0; x < icon.length; x++) {
+                for (int y = 0; y < icon.length; y++) {
+                    buf.writeInt(icon[x][y]);
+                }
+            }
+        }
+        writeOptionalString(buf, parent, 16);
+    }
+
+    private static void writeOptionalString(PacketBuffer buf, @Nullable String string, int maxLength) {
+        buf.writeBoolean(string != null);
+        if (string != null) {
+            buf.writeString(string);
+        }
+    }
+
+    @Override
+    public boolean equals(Object object) {
+        if (this == object) {
+            return true;
+        }
+        if (object == null || getClass() != object.getClass()) {
+            return false;
+        }
+        VolumeCategoryImpl that = (VolumeCategoryImpl) object;
+        return id.equals(that.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return id.hashCode();
+    }
+
+    public static class BuilderImpl implements VolumeCategory.Builder {
+
+        private String id;
+        private String name;
+        @Nullable
+        private String nameTranslationKey;
+        @Nullable
+        private String description;
+        @Nullable
+        private String descriptionTranslationKey;
+        @Nullable
+        private int[][] icon;
+        @Nullable
+        private String parent;
+
+        @Override
+        public Builder setId(String id) {
+            this.id = id;
+            return this;
+        }
+
+        @Override
+        public Builder setName(String name) {
+            this.name = name;
+            return this;
+        }
+
+        @Override
+        public Builder setNameTranslationKey(@Nullable String translationKey) {
+            this.nameTranslationKey = translationKey;
+            return this;
+        }
+
+        @Override
+        public Builder setDescription(@Nullable String description) {
+            this.description = description;
+            return this;
+        }
+
+        @Override
+        public Builder setDescriptionTranslationKey(@Nullable String translationKey) {
+            this.descriptionTranslationKey = translationKey;
+            return this;
+        }
+
+        @Override
+        public Builder setIcon(@Nullable int[][] icon) {
+            this.icon = icon;
+            return this;
+        }
+
+        @Override
+        public Builder setParent(@Nullable String parent) {
+            this.parent = parent;
+            return this;
+        }
+
+        @Override
+        public VolumeCategory build() {
+            if (id == null) {
+                throw new IllegalStateException("Id missing");
+            }
+            if (name == null) {
+                throw new IllegalStateException("Name missing");
+            }
+            checkLength(id, 16, "Id");
+            checkLength(name, 16, "Name");
+            checkLength(nameTranslationKey, 256, "Name translation key");
+            checkLength(description, 256, "Description");
+            checkLength(descriptionTranslationKey, 256, "Description translation key");
+            checkLength(parent, 16, "Parent ID");
+            if (icon != null && (icon.length != 16 || Arrays.stream(icon).anyMatch(row -> row.length != 16))) {
+                throw new IllegalStateException("Icon is not 16x16");
+            }
+            return new VolumeCategoryImpl(id, name, nameTranslationKey, description, descriptionTranslationKey, icon, parent);
+        }
+
+        private static void checkLength(@Nullable String value, int maxLength, String name) {
+            if (value != null && value.length() > maxLength) {
+                throw new IllegalStateException(String.format("%s can't be longer than %s characters", name, maxLength));
+            }
+        }
+    }
+
+}

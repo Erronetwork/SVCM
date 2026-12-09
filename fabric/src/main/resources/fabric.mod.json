@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "id": "voicechat",
+  "version": "${mod_version}",
+  "name": "SVCM (Simple Voice Chat Missed)",
+  "description": "A Simple Voice Chat fork for Minecraft Java Edition, focused on filling gaps in Minecraft version coverage. Desktop support; mobile use depends on a compatible Android launcher, Minecraft version, and mod loader.",
+  "authors": [
+    "Max Henkel (original Simple Voice Chat author)",
+    "TopedGames (SVCM fork)",
+    "Erronetwork (SVCM fork)"
+  ],
+  "contact": {
+    "sources": "https://github.com/henkelmax/simple-voice-chat"
+  },
+  "license": "All Rights Reserved",
+  "icon": "icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "client": [
+      "de.maxhenkel.voicechat.FabricVoicechatClientMod"
+    ],
+    "main": [
+      "de.maxhenkel.voicechat.FabricVoicechatMod"
+    ],
+    "modmenu": [
+      "de.maxhenkel.voicechat.integration.ModMenu"
+    ]
+  },
+  "mixins": [
+    "voicechat.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": "${fabric_loader_dependency}",
+    "minecraft": "${minecraft_dependency}",
+    "java": ">=${java_version}"
+  },
+  "suggests": {
+    "modmenu": ">=${modmenu_version}",
+    "sound_physics_remastered": ">=1.17.1-1.0.5",
+    "cloth-config2": ">=${cloth_config_version}",
+    "fabric-permissions-api-v0": "*",
+    "viaversion": "${viaversion_dependency}"
+  },
+  "breaks": {
+    "fabric": "${fabric_api_dependency_breaks}",
+    "sound_physics_remastered": "<1.17.1-1.0.5"
+  },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "modmenu.discord": "https://discord.gg/4dH2zwTmyX"
+      }
+    },
+    "multiconnect": {
+      "custom_payloads": {
+        "allowed_clientbound": "voicechat:*",
+        "allowed_serverbound": "voicechat:*",
+        "clientbound_112_names": {
+          "voicechat:client_state": "vc:client_state",
+          "voicechat:request_secret": "vc:request_secret",
+          "voicechat:create_group": "vc:create_group",
+          "voicechat:set_group": "vc:set_group",
+          "voicechat:leave_group": "vc:leave_group"
+        },
+        "serverbound_112_names": {
+          "voicechat:secret": "vc:secret",
+          "voicechat:state": "vc:state",
+          "voicechat:states": "vc:states",
+          "voicechat:remove_state": "vc:remove_state",
+          "voicechat:add_group": "vc:add_group",
+          "voicechat:remove_group": "vc:remove_group",
+          "voicechat:joined_group": "vc:joined_group",
+          "voicechat:add_category": "vc:add_category",
+          "voicechat:remove_category": "vc:remove_category"
+        }
+      }
+    }
+  }
+}

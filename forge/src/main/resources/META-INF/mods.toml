@@ -1,0 +1,37 @@
+modLoader = "javafml"
+loaderVersion = "*"
+license = "All rights reserved"
+[[mods]]
+modId = "voicechat"
+version = "${mod_version}"
+displayName = "SVCM (Simple Voice Chat Missed)"
+logoFile = "icon.png"
+authors = "Max Henkel (original Simple Voice Chat); TopedGames and Erronetwork (SVCM fork)"
+description = '''A Simple Voice Chat fork for Minecraft Java Edition, focused on filling gaps in Minecraft version coverage. Desktop support; mobile use depends on a compatible Android launcher, Minecraft version, and mod loader.'''
+displayTest = "NONE"
+[[mods]]
+modId = "voicechat_api"
+version = "${api_version}"
+displayName = "SVCM API"
+logoFile = "icon.png"
+authors = "Max Henkel (original Simple Voice Chat); TopedGames and Erronetwork (SVCM fork)"
+description = '''The API for SVCM, a Simple Voice Chat fork for Minecraft Java Edition.'''
+displayTest = "NONE"
+[[dependencies.voicechat]]
+modId = "forge"
+mandatory = true
+versionRange = "${forge_dependency}"
+ordering = "NONE"
+side = "BOTH"
+[[dependencies.voicechat]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${minecraft_version}]"
+ordering = "NONE"
+side = "BOTH"
+[[dependencies.voicechat]]
+modId = "cloth_config"
+mandatory = false
+versionRange = "[${cloth_config_version},)"
+ordering = "AFTER"
+side = "BOTH"

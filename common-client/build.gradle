@@ -1,0 +1,14 @@
+apply plugin: 'java-library'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+tasks.withType(JavaCompile).configureEach {
+    source(project(':common').sourceSets.template.allSource)
+}
+
+tasks.named('compileJava') {
+    enabled = false
+}

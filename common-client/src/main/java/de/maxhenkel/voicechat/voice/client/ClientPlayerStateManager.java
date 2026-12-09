@@ -1,0 +1,326 @@
+package de.maxhenkel.voicechat.voice.client;
+
+import de.maxhenkel.voicechat.Voicechat;
+import de.maxhenkel.voicechat.VoicechatClient;
+import de.maxhenkel.voicechat.gui.CreateGroupScreen;
+import de.maxhenkel.voicechat.gui.EnterPasswordScreen;
+import de.maxhenkel.voicechat.gui.group.GroupList;
+import de.maxhenkel.voicechat.gui.group.GroupScreen;
+import de.maxhenkel.voicechat.gui.group.JoinGroupList;
+import de.maxhenkel.voicechat.gui.group.JoinGroupScreen;
+import de.maxhenkel.voicechat.gui.onboarding.OnboardingManager;
+import de.maxhenkel.voicechat.gui.volume.AdjustVolumeList;
+import de.maxhenkel.voicechat.intercompatibility.ClientCompatibilityManager;
+import de.maxhenkel.voicechat.intercompatibility.CommonCompatibilityManager;
+import de.maxhenkel.voicechat.net.ClientServerNetManager;
+import de.maxhenkel.voicechat.net.UpdateStatePacket;
+import de.maxhenkel.voicechat.plugins.ClientPluginManager;
+import de.maxhenkel.voicechat.voice.common.ClientGroup;
+import de.maxhenkel.voicechat.voice.common.PlayerState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.text.TextFormatting;
+import net.minecraft.util.text.TranslationTextComponent;
+
+import javax.annotation.Nullable;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+
+public class ClientPlayerStateManager {
+
+    private boolean disconnected;
+    @Nullable
+    private UUID group;
+
+    private Map<UUID, PlayerState> states;
+
+    public ClientPlayerStateManager() {
+        this.disconnected = true;
+        this.group = null;
+
+        states = new ConcurrentHashMap<>();
+
+        ClientServerNetManager.setClientListener(CommonCompatibilityManager.INSTANCE.getNetManager().playerStateChannel, (client, handler, packet) -> {
+            states.put(packet.getPlayerState().getUuid(), packet.getPlayerState());
+            Voicechat.LOGGER.debug("Got state for {}: {}", packet.getPlayerState().getName(), packet.getPlayerState());
+            VoicechatClient.USERNAME_CACHE.updateUsernameAndSave(packet.getPlayerState().getUuid(), packet.getPlayerState().getName());
+            if (packet.getPlayerState().isDisconnected()) {
+                ClientVoicechat c = ClientManager.getClient();
+                if (c != null) {
+                    c.closeAudioChannel(packet.getPlayerState().getUuid());
+                }
+            }
+            applyForcedState();
+            AdjustVolumeList.update();
+            JoinGroupList.update();
+            GroupList.update();
+        });
+        ClientServerNetManager.setClientListener(CommonCompatibilityManager.INSTANCE.getNetManager().playerStatesChannel, (client, handler, packet) -> {
+            states = packet.getPlayerStates().stream().collect(Collectors.toConcurrentMap(PlayerState::getUuid, p -> p));
+            Voicechat.LOGGER.debug("Received {} state(s)", states.size());
+            for (PlayerState state : states.values()) {
+                VoicechatClient.USERNAME_CACHE.updateUsername(state.getUuid(), state.getName());
+            }
+            VoicechatClient.USERNAME_CACHE.save();
+            AdjustVolumeList.update();
+            JoinGroupList.update();
+            GroupList.update();
+        });
+        ClientServerNetManager.setClientListener(CommonCompatibilityManager.INSTANCE.getNetManager().removePlayerStateChannel, (client, handler, packet) -> {
+            states.remove(packet.getId());
+            Voicechat.LOGGER.debug("Removed state {}", packet.getId());
+            AdjustVolumeList.update();
+            JoinGroupList.update();
+            GroupList.update();
+        });
+        ClientServerNetManager.setClientListener(CommonCompatibilityManager.INSTANCE.getNetManager().joinedGroupChannel, (client, handler, packet) -> {
+            Screen screen = Minecraft.getInstance().currentScreen;
+            if (packet.isWrongPassword()) {
+                if (screen instanceof JoinGroupScreen || screen instanceof CreateGroupScreen || screen instanceof EnterPasswordScreen) {
+                    Minecraft.getInstance().displayGuiScreen(null);
+                }
+                client.player.sendStatusMessage(new TranslationTextComponent("message.voicechat.wrong_password").setStyle(new net.minecraft.util.text.Style().setColor(TextFormatting.DARK_RED)), true);
+                return;
+            }
+            this.group = packet.getGroup();
+            if (group != null && (screen instanceof JoinGroupScreen || screen instanceof CreateGroupScreen || screen instanceof EnterPasswordScreen || screen instanceof GroupScreen)) {
+                ClientGroup clientGroup = getGroup();
+                if (clientGroup != null) {
+                    Minecraft.getInstance().displayGuiScreen(new GroupScreen(clientGroup));
+                } else {
+                    Voicechat.LOGGER.warn("Received join group packet without group being present");
+                }
+            } else if (group == null && screen instanceof GroupScreen) {
+                Minecraft.getInstance().displayGuiScreen(new JoinGroupScreen());
+            }
+            GroupList.update();
+        });
+        ClientCompatibilityManager.INSTANCE.onVoiceChatConnected(this::onVoiceChatConnected);
+        ClientCompatibilityManager.INSTANCE.onVoiceChatDisconnected(this::onVoiceChatDisconnected);
+        ClientCompatibilityManager.INSTANCE.onDisconnect(this::onDisconnect);
+    }
+
+    private void resetOwnState() {
+        disconnected = true;
+        group = null;
+    }
+
+    /**
+     * Called when the voicechat client gets disconnected or the player logs out
+     */
+    public void onVoiceChatDisconnected() {
+        disconnected = true;
+        ClientPluginManager.instance().onVoicechatConnection(false);
+    }
+
+    /**
+     * Called when the voicechat client gets (re)connected
+     */
+    public void onVoiceChatConnected(ClientVoicechatConnection client) {
+        disconnected = false;
+        ClientPluginManager.instance().onVoicechatConnection(true);
+    }
+
+    private void onDisconnect() {
+        clearStates();
+        resetOwnState();
+    }
+
+    public boolean isPlayerMuted(UUID playerId) {
+        PlayerState playerState = states.get(playerId);
+        if (playerState == null) {
+            return false;
+        }
+
+        return playerState.isMutedOrForceMuted();
+    }
+
+    public boolean isPlayerDisabled(PlayerEntity player) {
+        return isPlayerDisabled(player.getUniqueID());
+    }
+
+    public boolean isPlayerDisabled(UUID entityId) {
+        PlayerState playerState = states.get(entityId);
+        if (playerState == null) {
+            return false;
+        }
+
+        return playerState.isDisabledOrForceDisabled();
+    }
+
+    public boolean isPlayerForceMuted(UUID playerId) {
+        PlayerState playerState = states.get(playerId);
+        if (playerState == null) {
+            return false;
+        }
+
+        return playerState.isForceMuted();
+    }
+
+    public boolean isPlayerForceDisabled(UUID playerId) {
+        PlayerState playerState = states.get(playerId);
+        if (playerState == null) {
+            return false;
+        }
+
+        return playerState.isForceDisabled();
+    }
+
+    /**
+     * Mute/disable the player when they get force muted/disabled, so revoking doesn't accidentally make the player send or hear audio.
+     */
+    private void applyForcedState() {
+        if (isForceMuted() && !VoicechatClient.CLIENT_CONFIG.muted.get()) {
+            setMuted(true);
+        }
+        if (isForceDisabled() && !VoicechatClient.CLIENT_CONFIG.disabled.get()) {
+            setDisabled(true);
+        }
+    }
+
+    public boolean isPlayerDisconnected(PlayerEntity player) {
+        return isPlayerDisconnected(player.getUniqueID());
+    }
+
+    public boolean isPlayerDisconnected(UUID entityId) {
+        PlayerState playerState = states.get(entityId);
+        if (playerState == null) {
+            return VoicechatClient.CLIENT_CONFIG.showFakePlayersDisconnected.get();
+        }
+
+        return playerState.isDisconnected();
+    }
+
+    public void syncOwnState() {
+        boolean muted = isMutedLocally();
+        boolean disabled = isDisabledLocally();
+        ClientServerNetManager.sendToServer(new UpdateStatePacket(muted, disabled));
+        Voicechat.LOGGER.debug("Sent own state to server: muted={}, disabled={}", muted, disabled);
+    }
+
+    public boolean isDisabled() {
+        return isForceDisabled() || isDisabledLocally();
+    }
+
+    private boolean isDisabledLocally() {
+        if (!canEnable()) {
+            return true;
+        }
+        return VoicechatClient.CLIENT_CONFIG.disabled.get();
+    }
+
+    public boolean isForceDisabled() {
+        return isPlayerForceDisabled(getOwnID());
+    }
+
+    public boolean canEnable() {
+        if (OnboardingManager.isOnboarding()) {
+            return false;
+        }
+        ClientVoicechat client = ClientManager.getClient();
+        if (client == null) {
+            return false;
+        }
+        return client.getSoundManager() != null;
+    }
+
+    public void setDisabled(boolean disabled) {
+        Voicechat.LOGGER.info("Setting voice chat disabled: {}", disabled);
+        VoicechatClient.CLIENT_CONFIG.disabled.set(disabled).save();
+        syncOwnState();
+        ClientPluginManager.instance().onVoicechatDisable(disabled);
+    }
+
+    public boolean isDisconnected() {
+        return disconnected;
+    }
+
+    public boolean isMuted() {
+        return isForceMuted() || isMutedLocally();
+    }
+
+    private boolean isMutedLocally() {
+        return VoicechatClient.CLIENT_CONFIG.muted.get();
+    }
+
+    public boolean isForceMuted() {
+        return isPlayerForceMuted(getOwnID());
+    }
+
+    public void setMuted(boolean muted) {
+        Voicechat.LOGGER.info("Setting microphone muted: {}", muted);
+        VoicechatClient.CLIENT_CONFIG.muted.set(muted).save();
+        syncOwnState();
+        ClientPluginManager.instance().onMicrophoneMute(muted);
+    }
+
+    public void onFinishOnboarding() {
+        applyForcedState();
+        syncOwnState();
+    }
+
+    //TODO Check thread?
+    public void onSpeakerAvailabilityChanged() {
+        syncOwnState();
+    }
+
+    public boolean isInGroup(PlayerEntity player) {
+        PlayerState state = states.get(player.getUniqueID());
+        if (state == null) {
+            return false;
+        }
+        return state.hasGroup();
+    }
+
+    @Nullable
+    public UUID getGroup(PlayerEntity player) {
+        PlayerState state = states.get(player.getUniqueID());
+        if (state == null) {
+            return null;
+        }
+        return state.getGroup();
+    }
+
+    @Nullable
+    public ClientGroup getGroup() {
+        if (group == null) {
+            return null;
+        }
+        return ClientManager.getGroupManager().getGroup(group);
+    }
+
+    @Nullable
+    public UUID getGroupID() {
+        return group;
+    }
+
+    public List<PlayerState> getPlayerStates(boolean includeSelf) {
+        if (includeSelf) {
+            return new ArrayList<>(states.values());
+        } else {
+            return states.values().stream().filter(playerState -> !playerState.getUuid().equals(getOwnID())).collect(Collectors.toList());
+        }
+    }
+
+    public UUID getOwnID() {
+        ClientVoicechat client = ClientManager.getClient();
+        if (client != null) {
+            ClientVoicechatConnection connection = client.getConnection();
+            if (connection != null) {
+                return connection.getData().getPlayerUUID();
+            }
+        }
+        return Minecraft.getInstance().getSession().getProfile().getId();
+    }
+
+    @Nullable
+    public PlayerState getState(UUID player) {
+        return states.get(player);
+    }
+
+    public void clearStates() {
+        states.clear();
+    }
+}

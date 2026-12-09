@@ -1,0 +1,210 @@
+package de.maxhenkel.voicechat.voice.client.microphone;
+
+import de.maxhenkel.voicechat.Voicechat;
+import de.maxhenkel.voicechat.util.AndroidUtils;
+import de.maxhenkel.voicechat.util.Version;
+import de.maxhenkel.voicechat.voice.client.MicrophoneException;
+import de.maxhenkel.voicechat.voice.client.OpenALVersion;
+import de.maxhenkel.voicechat.voice.client.SoundManager;
+import de.maxhenkel.voicechat.voice.common.AudioUtils;
+import org.lwjgl.openal.*;
+
+import javax.annotation.Nullable;
+import java.util.Collections;
+import java.util.List;
+
+public class ALMicrophone implements Microphone {
+
+    private final int sampleRate;
+    private final String requestedDeviceName;
+    @Nullable
+    private String deviceName;
+    private long device;
+    private final int bufferSize;
+    private boolean captureStereo;
+    private boolean started;
+    // Android's OpenSL backend doesn't support float capture formats, so 16 bit mono is used there
+    private final boolean capture16 = AndroidUtils.isAndroid();
+
+    public ALMicrophone(int sampleRate, int bufferSize, String requestedDeviceName) {
+        this.sampleRate = sampleRate;
+        this.requestedDeviceName = requestedDeviceName;
+        this.bufferSize = bufferSize;
+    }
+
+    @Override
+    public void open() throws MicrophoneException {
+        if (isOpen()) {
+            throw new MicrophoneException("Microphone already open");
+        }
+        if (!canCapture()) {
+            throw new MicrophoneException("Extension 'ALC_EXT_CAPTURE' not supported");
+        }
+        captureStereo = !capture16 && useStereoWorkaround();
+        device = openMic(requestedDeviceName);
+        deviceName = ALC11.alcGetString(device, ALC11.ALC_CAPTURE_DEVICE_SPECIFIER);
+        Voicechat.LOGGER.info("Opened microphone '{}'", deviceName);
+    }
+
+    @Override
+    public void start() {
+        if (!isOpen()) {
+            return;
+        }
+        if (started) {
+            return;
+        }
+        ALC11.alcCaptureStart(device);
+        SoundManager.checkAlcError(device);
+        started = true;
+    }
+
+    /**
+     * Stops reading data from the microphone
+     * Flushes all recorded data
+     */
+    @Override
+    public void stop() {
+        if (!isOpen()) {
+            return;
+        }
+        if (!started) {
+            return;
+        }
+        ALC11.alcCaptureStop(device);
+        SoundManager.checkAlcError(device);
+        started = false;
+
+        int available = available();
+        if (capture16) {
+            ALC11.alcCaptureSamples(device, new short[available], available);
+        } else {
+            float[] data = new float[captureStereo ? available * 2 : available];
+            ALC11.alcCaptureSamples(device, data, available);
+        }
+        SoundManager.checkAlcError(device);
+        Voicechat.LOGGER.debug("Clearing {} samples", available);
+    }
+
+    @Override
+    public void close() {
+        if (!isOpen()) {
+            return;
+        }
+        stop();
+        if (!ALC11.alcCaptureCloseDevice(device)) {
+            SoundManager.checkAlcError(device);
+        }
+        device = 0;
+    }
+
+    @Override
+    public boolean isOpen() {
+        return device != 0;
+    }
+
+    @Override
+    public boolean isStarted() {
+        return started;
+    }
+
+    @Nullable
+    @Override
+    public String getDeviceName() {
+        return deviceName;
+    }
+
+    @Override
+    public boolean isDisconnected() {
+        return SoundManager.isDisconnected(device);
+    }
+
+    @Override
+    public int available() {
+        int samples = ALC11.alcGetInteger(device, ALC11.ALC_CAPTURE_SAMPLES);
+        SoundManager.checkAlcError(device);
+        return samples;
+    }
+
+    @Override
+    public short[] read() {
+        int available = available();
+        if (bufferSize > available) {
+            throw new IllegalStateException(String.format("Failed to read from microphone: Capacity %s, available %s", bufferSize, available));
+        }
+        if (capture16) {
+            short[] shorts = new short[bufferSize];
+            ALC11.alcCaptureSamples(device, shorts, bufferSize);
+            SoundManager.checkAlcError(device);
+            return shorts;
+        }
+        float[] buff = new float[captureStereo ? bufferSize * 2 : bufferSize];
+        ALC11.alcCaptureSamples(device, buff, bufferSize);
+        SoundManager.checkAlcError(device);
+
+        if (captureStereo) {
+            return AudioUtils.stereoFloatsToMonoShortsNormalized(buff);
+        } else {
+            return AudioUtils.floatsToShortsNormalized(buff);
+        }
+    }
+
+    private long openMic(String string) throws MicrophoneException {
+        long device = ALC11.alcCaptureOpenDevice(string, sampleRate, capture16 ? AL10.AL_FORMAT_MONO16 : (captureStereo ? EXTFloat32.AL_FORMAT_STEREO_FLOAT32 : EXTFloat32.AL_FORMAT_MONO_FLOAT32), bufferSize);
+        if (device == 0L) {
+            Voicechat.LOGGER.warn("alcCaptureOpenDevice failed for device '{}' (sample rate {}, buffer {}, 16 bit {})", string, sampleRate, bufferSize, capture16);
+            throw new MicrophoneException("Failed to open microphone");
+        }
+        SoundManager.checkAlcError(device);
+        return device;
+    }
+
+    public static List<String> getAllMicrophones() {
+        if (!canCapture()) {
+            Voicechat.LOGGER.warn("Extension ALC_EXT_CAPTURE is not present");
+            return Collections.emptyList();
+        }
+        if (!canEnumerate()) {
+            Voicechat.LOGGER.warn("Extension ALC_ENUMERATION_EXT is not present");
+            return Collections.emptyList();
+        }
+        List<String> devices = ALUtil.getStringList(0L, ALC11.ALC_CAPTURE_DEVICE_SPECIFIER);
+        if (devices == null) {
+            Voicechat.LOGGER.warn("Failed to list available microphones");
+            return Collections.emptyList();
+        }
+        return devices;
+    }
+
+    public static boolean canCapture() {
+        return ALC11.alcIsExtensionPresent(0L, "ALC_EXT_CAPTURE");
+    }
+
+    public static boolean canEnumerate() {
+        return ALC11.alcIsExtensionPresent(0L, "ALC_ENUMERATION_EXT");
+    }
+
+    private static Boolean alStereoWorkaround = null;
+
+    private static boolean useStereoWorkaround() {
+        if (alStereoWorkaround == null) {
+            alStereoWorkaround = shouldUseStereoWorkaround();
+            if (alStereoWorkaround) {
+                Voicechat.LOGGER.info("Using stereo workaround for OpenAL microphones");
+            }
+        }
+        return alStereoWorkaround;
+    }
+
+    private static boolean shouldUseStereoWorkaround() {
+        Version alVersion = OpenALVersion.get();
+        if (alVersion == null) {
+            Voicechat.LOGGER.warn("Failed to get OpenAL version - assuming stereo workaround is required");
+            return true;
+        }
+        // OpenAL 1.25 and 1.25.1 has a broken implementation of Multi2Mono which causes stereo microphones to crackle when downmixed to mono
+        // This has been fixed by https://github.com/kcat/openal-soft/pull/1246 so it will work again in 1.25.2+
+        return alVersion.compareTo(new Version(1, 25, 0)) >= 0 && alVersion.compareTo(new Version(1, 25, 1)) <= 0;
+    }
+
+}
