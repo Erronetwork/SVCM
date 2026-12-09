@@ -229,7 +229,11 @@ public class ClientVoicechatConnection extends Thread {
                         Voicechat.LOGGER.warn("Trying to authenticate voice chat connection (this message will not be logged again)");
                         authLogMessageCount++;
                     }
-                    sendToServer(new NetworkMessage(new AuthenticatePacket()));
+                    if (Voicechat.isLegacyProtocolV20()) {
+                        sendToServer(new NetworkMessage(new AuthenticatePacket(data.getPlayerUUID(), data.getSecret())));
+                    } else {
+                        sendToServer(new NetworkMessage(new AuthenticatePacket()));
+                    }
                 } else {
                     authLogMessageCount = 0;
                     if (validateLogMessageCount < 10) {

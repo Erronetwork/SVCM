@@ -15,6 +15,10 @@ public class LegacyUpdateStatePacket implements Packet<LegacyUpdateStatePacket> 
 
     }
 
+    public LegacyUpdateStatePacket(boolean disabled) {
+        this.disabled = disabled;
+    }
+
     public boolean isDisabled() {
         return disabled;
     }

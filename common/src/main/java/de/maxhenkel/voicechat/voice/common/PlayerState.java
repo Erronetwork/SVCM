@@ -142,6 +142,9 @@ public class PlayerState {
     private static final byte HAS_GROUP_OFFSET = 5;
 
     public static PlayerState fromBytes(PacketBuffer buf) {
+        if (de.maxhenkel.voicechat.Voicechat.isLegacyProtocolV20()) {
+            return fromBytesV20(buf);
+        }
         byte flags = buf.readByte();
         boolean muted = getFlag(flags, MUTED_OFFSET);
         boolean forceMuted = getFlag(flags, FORCE_MUTED_OFFSET);
@@ -160,6 +163,21 @@ public class PlayerState {
             state.setGroup(buf.readUniqueId());
         }
 
+        return state;
+    }
+
+    /**
+     * Compatibility version 20 (voicechat 2.6.x): disabled, disconnected, uuid, name, hasGroup, group
+     */
+    private static PlayerState fromBytesV20(PacketBuffer buf) {
+        boolean disabled = buf.readBoolean();
+        boolean disconnected = buf.readBoolean();
+        UUID uuid = buf.readUniqueId();
+        String name = buf.readString(256);
+        PlayerState state = new PlayerState(uuid, name, false, disabled, disconnected);
+        if (buf.readBoolean()) {
+            state.setGroup(buf.readUniqueId());
+        }
         return state;
     }
 

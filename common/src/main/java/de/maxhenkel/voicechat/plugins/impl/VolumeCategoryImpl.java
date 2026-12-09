@@ -112,7 +112,8 @@ public class VolumeCategoryImpl implements VolumeCategory {
                 }
             }
         }
-        String parent = readOptionalString(buf, 16);
+        // Compatibility version 20 doesn't send a parent
+        String parent = buf.isReadable() ? readOptionalString(buf, 16) : null;
         return new VolumeCategoryImpl(id, name, nameTranslationKey, description, descriptionTranslationKey, icon, parent);
     }
 

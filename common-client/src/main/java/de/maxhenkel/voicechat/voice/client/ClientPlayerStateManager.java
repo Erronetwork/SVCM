@@ -196,7 +196,12 @@ public class ClientPlayerStateManager {
     public void syncOwnState() {
         boolean muted = isMutedLocally();
         boolean disabled = isDisabledLocally();
-        ClientServerNetManager.sendToServer(new UpdateStatePacket(muted, disabled));
+        if (Voicechat.isLegacyProtocolV20()) {
+            // Compatibility version 20 only knows about the disabled state
+            ClientServerNetManager.sendToServer(new de.maxhenkel.voicechat.legacy.LegacyUpdateStatePacket(disabled));
+        } else {
+            ClientServerNetManager.sendToServer(new UpdateStatePacket(muted, disabled));
+        }
         Voicechat.LOGGER.debug("Sent own state to server: muted={}, disabled={}", muted, disabled);
     }
 

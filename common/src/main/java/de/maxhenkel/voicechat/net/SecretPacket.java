@@ -97,9 +97,16 @@ public class SecretPacket implements Packet<SecretPacket> {
     @Override
     public SecretPacket fromBytes(PacketBuffer buf) {
         secret = Secret.fromBytes(buf);
-        connectionId = buf.readUniqueId();
-        serverPort = buf.readInt();
-        playerUUID = buf.readUniqueId();
+        if (Voicechat.isLegacyProtocolV20()) {
+            // Compatibility version 20 has no connection ID, the player UUID identifies the connection
+            serverPort = buf.readInt();
+            playerUUID = buf.readUniqueId();
+            connectionId = playerUUID;
+        } else {
+            connectionId = buf.readUniqueId();
+            serverPort = buf.readInt();
+            playerUUID = buf.readUniqueId();
+        }
         codec = ServerConfig.Codec.values()[buf.readByte()];
         mtuSize = MathHelper.clamp(buf.readInt(), AudioUtils.MIN_MTU_SIZE, AudioUtils.MAX_MTU_SIZE);
         voiceChatDistance = buf.readDouble();

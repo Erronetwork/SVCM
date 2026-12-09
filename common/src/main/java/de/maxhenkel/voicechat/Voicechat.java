@@ -26,6 +26,19 @@ public abstract class Voicechat {
 
     public static int COMPATIBILITY_VERSION = BuildConstants.COMPATIBILITY_VERSION;
 
+    /**
+     * The compatibility version whose wire format the code in this project implements natively.
+     */
+    public static final int NATIVE_COMPATIBILITY_VERSION = 21;
+
+    /**
+     * True if this build announces compatibility version 20 (voicechat 2.6.x), so the client has to
+     * read and write the 2.6.x wire format instead of the native one.
+     */
+    public static boolean isLegacyProtocolV20() {
+        return COMPATIBILITY_VERSION == 20;
+    }
+
     public static final int MAX_GROUP_NAME_LENGTH = 24;
     public static final int MAX_GROUP_PASSWORD_LENGTH = 256;
     public static final int MAX_CREATE_GROUP_PASSWORD_LENGTH = 24;

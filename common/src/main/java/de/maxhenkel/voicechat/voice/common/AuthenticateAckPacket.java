@@ -21,7 +21,8 @@ public class AuthenticateAckPacket implements Packet<AuthenticateAckPacket> {
     @Override
     public AuthenticateAckPacket fromBytes(PacketBuffer buf) {
         AuthenticateAckPacket packet = new AuthenticateAckPacket();
-        packet.nonce = new byte[NetworkMessage.NONCE_SIZE_BYTES];
+        // Compatibility version 20 has no nonce
+        packet.nonce = new byte[Math.min(NetworkMessage.NONCE_SIZE_BYTES, buf.readableBytes())];
         buf.readBytes(packet.nonce);
         return packet;
     }
